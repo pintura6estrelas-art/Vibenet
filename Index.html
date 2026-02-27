@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibeNet</title>
+<style>
+  body { margin:0; font-family: Arial; background: #121212; color: #fff; }
+  .screen { display: none; padding: 20px; }
+  .screen.active { display: block; }
+  h1, h2 { text-align: center; color: #FF1B6D; }
+  button { margin:5px; padding:10px 20px; background:#FF4081; border:none; color:#fff; cursor:pointer; border-radius:5px; }
+  button:hover { background:#FF1B6D; }
+  #videoList li { margin:10px 0; list-style:none; }
+  iframe { margin-top:10px; border-radius:10px; }
+  #chatMessages, #groupMessages { height:200px; overflow:auto; border:1px solid #FF4081; padding:5px; background:#1F1F1F; border-radius:5px; margin-bottom:5px; }
+  input { width: calc(100% - 90px); padding:5px; border-radius:5px; border:none; margin-right:5px; }
+</style>
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<!-- Home -->
+<div id="home" class="screen active">
+  <h1>VibeNet</h1>
+  <button onclick="showScreen('videos')">Vídeos</button>
+  <button onclick="showScreen('chat')">Chat</button>
+  <button onclick="showScreen('groups')">Grupos</button>
+</div>
+
+<!-- Vídeos -->
+<div id="videos" class="screen">
+  <h2>Vídeos</h2>
+  <ul id="videoList"></ul>
+  <button onclick="showScreen('home')">Voltar</button>
+</div>
+
+<!-- Chat -->
+<div id="chat" class="screen">
+  <h2>Chat</h2>
+  <div id="chatMessages"></div>
+  <input id="chatInput" placeholder="Digite sua mensagem"/>
+  <button onclick="sendMessage()">Enviar</button>
+  <button onclick="showScreen('home')">Voltar</button>
+</div>
+
+<!-- Grupos -->
+<div id="groups" class="screen">
+  <h2>Grupos</h2>
+  <input id="groupName" placeholder="Digite o nome do grupo"/>
+  <button onclick="enterGroup()">Entrar</button>
+  <div id="groupMessages"></div>
+  <input id="groupInput" placeholder="Mensagem"/>
+  <button onclick="sendGroupMessage()">Enviar</button>
+  <button onclick="showScreen('home')">Voltar</button>
+</div>
+
+<script>
+/* --- Gerenciar telas --- */
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(name).classList.add('active');
+}
+
+/* --- Lista de Vídeos --- */
+const videos = [
+  { title: "Trailer Ação", url: "https://www.youtube.com/embed/dQw4w9WgXcQ" },
+  { title: "Live Gaming", url: "https://www.youtube.com/embed/3JZ_D3ELwOQ" },
+];
+
+function loadVideos() {
+  const list = document.getElementById("videoList");
+  list.innerHTML = "";
+  videos.forEach(v => {
+    const li = document.createElement("li");
+    li.innerHTML = `<button onclick="playVideo('${v.url}')">${v.title}</button>`;
+    list.appendChild(li);
+  });
+}
+
+function playVideo(url) {
+  const player = document.createElement("iframe");
+  player.src = url;
+  player.width = "100%";
+  player.height = "300";
+  document.getElementById("videos").appendChild(player);
+  // Salvar histórico
+  let watched = JSON.parse(localStorage.getItem("watched")||"[]");
+  if(!watched.includes(url)) watched.push(url);
+  localStorage.setItem("watched", JSON.stringify(watched));
+}
+
+/* --- Firebase Chat --- */
+const firebaseConfig = {
+  apiKey: "COLOQUE_SUA_API_KEY",
+  authDomain: "SEU_AUTH_DOMAIN",
+  databaseURL: "SUA_DATABASE_URL",
+  projectId: "SEU_PROJECT_ID",
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* Chat geral */
+function sendMessage(){
+  const input = document.getElementById("chatInput");
+  if(!input.value) return;
+  const msg = { user:"Você", text: input.value, time: new Date().toLocaleTimeString() };
+  db.ref("chat").push(msg);
+  input.value = "";
+}
+
+db.ref("chat").on("child_added", snapshot=>{
+  const msg = snapshot.val();
+  const div = document.getElementById("chatMessages");
+  const p = document.createElement("p");
+  p.textContent = `[${msg.time}] ${msg.user}: ${msg.text}`;
+  div.appendChild(p);
+  div.scrollTop = div.scrollHeight;
+});
+
+/* --- Grupos --- */
+let currentGroup = "";
+
+function enterGroup(){
+  const name = document.getElementById("groupName").value.trim();
+  if(!name) return;
+  currentGroup = name;
+  showScreen('groups');
+}
+
+function sendGroupMessage(){
+  if(!currentGroup) return alert("Entre em um grupo primeiro!");
+  const input = document.getElementById("groupInput");
+  if(!input.value) return;
+  const msg = { user:"Você", text: input.value, time: new Date().toLocaleTimeString() };
+  db.ref("groups/"+currentGroup).push(msg);
+  input.value = "";
+}
+
+db.ref("groups").on("child_added", snapshot=>{
+  if(!currentGroup) return;
+  const div = document.getElementById("groupMessages");
+  const groupsData = snapshot.val();
+  // Atualização em tempo real é feita por child_added de cada grupo individualmente
+});
+
+function subscribeGroupMessages(groupName){
+  const div = document.getElementById("groupMessages");
+  div.innerHTML="";
+  db.ref("groups/"+groupName).on("child_added", snapshot=>{
+    const msg = snapshot.val();
+    const p = document.createElement("p");
+    p.textContent = `[${msg.time}] ${msg.user}: ${msg.text}`;
+    div.appendChild(p);
+    div.scrollTop = div.scrollHeight;
+  });
+}
+
+document.getElementById("groupName").addEventListener("change", e=>{
+  currentGroup = e.target.value.trim();
+  if(currentGroup) subscribeGroupMessages(currentGroup);
+});
+
+/* --- Inicialização --- */
+loadVideos();
+</script>
+
+</body>
+  </html>
